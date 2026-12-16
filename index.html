@@ -132,6 +132,15 @@ canvas{position:absolute;left:50%;top:0;transform:translateX(-50%);image-renderi
 #intro #go{background:linear-gradient(#e0574d,#9a2424);color:#fff3d0;border:3px solid #5a1414;border-radius:30px;text-shadow:0 1px 0 #5a1414,0 0 8px rgba(255,220,150,.8);animation:glowr 1.3s infinite alternate}
 .stamp{position:absolute;left:auto;right:20px;top:20px;width:48px;height:56px;image-rendering:pixelated;transform:rotate(3deg);box-shadow:1px 2px 0 rgba(0,0,0,.2)}
 .pm{position:absolute;right:76px;top:30px;width:64px;height:24px;background:repeating-linear-gradient(#8b8a4a 0 1px,transparent 1px 6px);opacity:.55;transform:rotate(-2deg)}
+/* камера: видоискатель в потоке окна, без прокрутки */
+.camwrap{display:flex;flex-direction:column;align-items:center;gap:10px;margin-top:12px}
+.camfr{background:#0b0b14;border:4px solid #3e2615;box-shadow:0 0 0 2px var(--gld),inset 0 0 0 2px #000;padding:4px;line-height:0}
+#vf{position:static !important;left:auto !important;top:auto !important;transform:none !important;display:block;image-rendering:pixelated;width:min(208px,40vh,64vw);height:min(208px,40vh,64vw)}
+.camside{display:flex;flex-direction:column;align-items:center}
+.camside .hint{margin:0 0 6px}
+.camshut{margin-top:0 !important;padding:6px 16px !important}
+.camshut img{width:44px;height:36px;image-rendering:pixelated;display:block}
+@media (max-height:430px){.camwrap{flex-direction:row;justify-content:center;gap:16px}.camside{max-width:130px}}
 </style>
 </head>
 <body>
@@ -584,8 +593,9 @@ function stuckWatch(dt,meWants){
   }
 }
 // снеговые следы
-function snowTrailAdd(x,y){snowTrail.push({x,y,t:performance.now(),s:season})}
+function snowTrailAdd(x,y){if(season!=='winter')return;snowTrail.push({x,y,t:performance.now(),s:season})}
 function drawSnowTrail(now){
+  if(season!=='winter'){snowTrail.length=0;return}
   snowTrail=snowTrail.filter(q=>now-q.t<12000);
   for(const q of snowTrail){
     if(q.s!==season)continue;
@@ -685,6 +695,7 @@ function snowRoute(){
   return r;
 }
 function snowmanUpdate(dt){
+  if(season!=='winter'){snowman=null;snowTrail.length=0;return}
   if(!snowman||!started||paused)return;
   if(snowman.ready&&!snowman.walking&&!snowman.arrived){
     if(Math.hypot(me.x-snowman.x,me.y-snowman.y)<22){snowman.walking=true;snowman.route=snowRoute();sfxDone();toast('СНЕГОВИК ПОВЕДЁТ НАС К ВОРОТАМ!')}
@@ -747,6 +758,7 @@ function draw(t){
   for(const o of items)L.push([o.y,()=>drawItem(o,t)]);
   L.push([me.y,()=>drawHero(me)],[yr.y,()=>drawHero(yr)]);
   L.sort((a,b)=>a[0]-b[0]);for(const i of L)i[1]();
+  for(const o of items)drawItemMark(o,t);
   night();if(isWinter())drawSteam(t);
   drawHearts(t);drawBits(t);
   if(tgt){const k=(t%600)/600;ctx.strokeStyle='#7dff7d';ctx.lineWidth=1;ctx.beginPath();ctx.ellipse(Math.round(tgt.x),Math.round(tgt.y),3+k*5,1.5+k*2.5,0,0,7);ctx.stroke()}
@@ -1567,15 +1579,18 @@ function miniUpdate(dt){
     }
   }
 }
+function drawItemMark(o,t){
+  if(o.got)return;
+  const x=Math.round(o.x),y=Math.round(o.y);
+  const bt={snow:-([5,6,8][o.i%3]*2+16),flower:-36,leaf:-20,heart:-14,bug:-14,shard:-22,gem:-22,berry:-18,spot:-26,key:-22,carrot:-18,hat:-18}[o.type];
+  if(bt===undefined)return;
+  const bb=Math.round(Math.sin(t/180)*1.5),by=y+bt+bb;
+  R(x-2,by-1,4,7,'#2a2140');R(x-2,by+7,4,3,'#2a2140');
+  R(x-1,by,2,5,'#ffd24a');R(x-1,by+7,2,2,'#ffd24a');
+}
 function drawItem(o,t){
   if(o.got&&o.type!=='snowman'&&o.type!=='fire')return;
   const x=Math.round(o.x),y=Math.round(o.y);
-  const bt={snow:-([5,6,8][o.i%3]*2+16),flower:-36,leaf:-20,heart:-14,bug:-14,shard:-22,gem:-22,berry:-18,spot:-26,key:-22,carrot:-18,hat:-18}[o.type];
-  if(bt!==undefined&&!o.got){
-    const bb=Math.round(Math.sin(t/180)*1.5),by=y+bt+bb;
-    R(x-2,by-1,4,7,'#2a2140');R(x-2,by+7,4,3,'#2a2140');
-    R(x-1,by,2,5,'#ffd24a');R(x-1,by+7,2,2,'#ffd24a');
-  }
   if(o.type==='snow'){
     const rr=[5,6,8][o.i%3];
     R(x-rr,y-1,rr*2,2,'rgba(20,30,70,.2)');
@@ -1942,7 +1957,7 @@ function drawPortal(o,t){
 function openCamera(o){
   camOpen=true;paused=true;tgt=null;sfxPick(2);
   const box=$('mbox');
-  box.innerHTML='<div class="mh" style="font-size:10px;margin:-6px -14px 0;padding:10px 6px">КАМЕРА</div><div style="background:#0b0b14;border:4px solid #2a2140;width:220px;margin:12px auto 0;padding:6px"><canvas id="vf" width="96" height="96" style="width:208px;height:208px;image-rendering:pixelated;display:block"></canvas></div><p class="hint">Нажми на значок фотографии</p><button class="btn" id="shut" style="padding:6px 14px"><img src="'+CAMSRC+'" style="width:44px;height:36px;image-rendering:pixelated;display:block"></button>';
+  box.innerHTML='<div class="mh" style="font-size:10px;padding:10px 6px">КАМЕРА</div><div class="camwrap"><div class="camfr"><canvas id="vf" width="96" height="96"></canvas></div><div class="camside"><p class="hint">Нажми на кнопку, чтобы сфотографироваться</p><button class="btn camshut" id="shut"><img src="'+CAMSRC+'" alt=""></button></div></div>';
   $('modal').style.display='flex';
   const vf=$('vf').getContext('2d');vf.imageSmoothingEnabled=false;
   let live=true;
